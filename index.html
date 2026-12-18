@@ -1402,17 +1402,17 @@
       if (!songsInFlow.length) return '';
 
       const pageBreakPara = `<w:p><w:r><w:br w:type="page"/></w:r></w:p>`;
-      const secHeadingPara = `<w:p><w:pPr><w:spacing w:before="40" w:after="140"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Microsoft JhengHei" w:hAnsi="Microsoft JhengHei" w:eastAsia="Microsoft JhengHei"/><w:b/><w:sz w:val="44"/><w:szCs w:val="44"/></w:rPr><w:t xml:space="preserve">${escapeXml(`${dateStr} ${serviceStr} — 詩歌歌詞`)}</w:t></w:r></w:p>`;
+      const secHeadingPara = `<w:p><w:pPr><w:spacing w:before="40" w:after="140"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Microsoft JhengHei" w:hAnsi="Microsoft JhengHei" w:eastAsia="Microsoft JhengHei"/><w:b/><w:sz w:val="40"/><w:szCs w:val="40"/></w:rPr><w:t xml:space="preserve">${escapeXml(`${dateStr} ${serviceStr} — 詩歌歌詞`)}</w:t></w:r></w:p>`;
 
       const blocksXml = songsInFlow.map(item => {
         const orderLabel = item.pac ? `${item.order} (${item.pac})` : item.order;
         const titleClean = String(item.title || '').replace(/\n/g, ' ').trim();
         const keyLabel = item.key ? ` [${item.key}]` : '';
-        const songHeading = `<w:p><w:pPr><w:spacing w:before="140" w:after="60"/><w:keepNext/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Microsoft JhengHei" w:hAnsi="Microsoft JhengHei" w:eastAsia="Microsoft JhengHei"/><w:b/><w:sz w:val="40"/><w:szCs w:val="40"/><w:color w:val="1D4ED8"/></w:rPr><w:t xml:space="preserve">${escapeXml(`${orderLabel ? orderLabel + '. ' : ''}${titleClean}${keyLabel}`)}</w:t></w:r></w:p>`;
+        const songHeading = `<w:p><w:pPr><w:spacing w:before="140" w:after="60"/><w:keepNext/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Microsoft JhengHei" w:hAnsi="Microsoft JhengHei" w:eastAsia="Microsoft JhengHei"/><w:b/><w:sz w:val="36"/><w:szCs w:val="36"/><w:color w:val="1D4ED8"/></w:rPr><w:t xml:space="preserve">${escapeXml(`${orderLabel ? orderLabel + '. ' : ''}${titleClean}${keyLabel}`)}</w:t></w:r></w:p>`;
 
-        const lyrText = (stripLeadingSongTitleFromLyrics(item.lyrics || lookupSongLyrics(item.songId, it.title), item.songId, item.title) || '（未有收錄歌詞）').trim();
+        const lyrText = (stripLeadingSongTitleFromLyrics(item.lyrics || lookupSongLyrics(item.songId, item.title), item.songId, item.title) || '（未有收錄歌詞）').trim();
         const lyrLines = lyrText.split('\n').map(line =>
-          `<w:p><w:pPr><w:spacing w:before="20" w:after="20" w:line="276" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Microsoft JhengHei" w:hAnsi="Microsoft JhengHei" w:eastAsia="Microsoft JhengHei"/><w:sz w:val="36"/><w:szCs w:val="36"/></w:rPr><w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r></w:p>`
+          `<w:p><w:pPr><w:spacing w:before="20" w:after="20" w:line="276" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Microsoft JhengHei" w:hAnsi="Microsoft JhengHei" w:eastAsia="Microsoft JhengHei"/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr><w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r></w:p>`
         ).join('');
 
         return songHeading + lyrLines;
@@ -1731,8 +1731,8 @@
             <div class="flow-item ppt-item">
               <div class="song-top" style="margin-bottom:0;">
                 <div class="two-col" style="flex:1;">
-                  <input type="text" class="f-text" data-idx="${idx}" value="${escapeHtml(item.text)}" placeholder="過場標題（如：爆破讚美 / Openworship）" style="font-weight:700;" />
-                  <input type="text" class="f-ppt" data-idx="${idx}" value="${escapeHtml(item.pptNote)}" placeholder="視像提示" />
+                  <textarea class="f-text" data-idx="${idx}" rows="2" placeholder="過場標題（如：爆破讚美 / Openworship，可換行）" style="font-weight:700;">${escapeHtml(item.text)}</textarea>
+                  <textarea class="f-ppt" data-idx="${idx}" rows="2" placeholder="視像提示（可換行）">${escapeHtml(item.pptNote)}</textarea>
                 </div>
                 ${moveButtons}
               </div>
