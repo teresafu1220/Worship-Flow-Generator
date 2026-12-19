@@ -818,16 +818,16 @@
     }
 
     function classifyUsageSlot(item, rec) {
-      const pac = String(item.pac || '').trim().toUpperCase();
-      const title = String(item.title || '').trim();
-      const sec = String(item.section || '').trim();
-      const arr = String(item.arrangement || '').trim();
-      const eff = String(item.effect || '').trim();
-      const bannerTxt = String(rec && rec.bannerText || '').trim();
+      // Strictly use the type written in the worship flow (item.pac, then item.title/arrangement/effect), NOT the song catalog database
+      const rawPac = String(item.pac || '').trim();
+      const pac = rawPac.toUpperCase();
 
       if (pac) {
         if (pac.includes('UPBEAT')) return 'UPBEAT';
         if (pac.includes('宣告')) return '宣告';
+        if (pac.includes('奉獻')) return '奉獻';
+        if (pac.includes('聖餐')) return '聖餐';
+        if (pac.includes('回應')) return '回應';
         if (pac.includes('P1')) return 'P1';
         if (pac.includes('P2')) return 'P2';
         if (pac.includes('A1')) return 'A1';
@@ -835,19 +835,32 @@
         if (pac.includes('A3')) return 'A3';
         if (pac.includes('C1')) return 'C1';
         if (pac.includes('C2')) return 'C2';
-        if (pac.includes('回應')) return '回應';
-        if (pac.includes('奉獻')) return '奉獻';
-        if (pac.includes('聖餐')) return '聖餐';
         if (pac === 'P') return 'P1';
         if (pac === 'A') return 'A1';
         if (pac === 'C') return 'C1';
       }
 
-      if (title.includes('UPBEAT') || sec.includes('UPBEAT')) return 'UPBEAT';
-      if (title.includes('宣告') || sec.includes('宣告')) return '宣告';
-      if (title.includes('回應') || sec.includes('回應') || arr.includes('回應') || eff.includes('回應') || bannerTxt.includes('回應')) return '回應';
-      if (title.includes('奉獻') || sec.includes('奉獻') || arr.includes('奉獻') || eff.includes('奉獻') || bannerTxt.includes('奉獻')) return '奉獻';
-      if (title.includes('聖餐') || sec.includes('聖餐') || arr.includes('聖餐') || eff.includes('聖餐') || bannerTxt.includes('聖餐')) return '聖餐';
+      // If pac is empty in the flow, check the flow item's own title / section / arrangement / effect text
+      const title = String(item.title || '').trim();
+      const titleUpper = title.toUpperCase();
+      const sec = String(item.section || '').trim();
+      const arr = String(item.arrangement || '').trim();
+      const eff = String(item.effect || '').trim();
+      const flowText = `${title} ${sec} ${arr} ${eff}`;
+      const flowUpper = flowText.toUpperCase();
+
+      if (flowUpper.includes('UPBEAT')) return 'UPBEAT';
+      if (flowText.includes('奉獻')) return '奉獻';
+      if (flowText.includes('聖餐')) return '聖餐';
+      if (flowText.includes('回應')) return '回應';
+      if (flowText.includes('宣告')) return '宣告';
+      if (/P1/.test(titleUpper)) return 'P1';
+      if (/P2/.test(titleUpper)) return 'P2';
+      if (/A1/.test(titleUpper)) return 'A1';
+      if (/A2/.test(titleUpper)) return 'A2';
+      if (/A3/.test(titleUpper)) return 'A3';
+      if (/C1/.test(titleUpper)) return 'C1';
+      if (/C2/.test(titleUpper)) return 'C2';
 
       return '';
     }
@@ -970,7 +983,7 @@
 
     function exportBackupXls() {
       try {
-      const SLOT_COLS = ['日期', 'UPBEAT', '宣告', 'P1', 'P2', 'A1', 'A2', 'A3', 'C1', 'C2', '奉獻', '回應', '聖餐'];
+      const SLOT_COLS = ['日期', 'UPBEAT', '宣告', 'P1', 'P2', 'A1', 'A2', 'A3', 'C1', 'C2', '奉獻', '回應', '聖餐', '其他'];
 
       const byDate = new Map();
       const sortedRecs = [...historyRecords].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
@@ -994,12 +1007,28 @@
             continue;
           }
           if (item.rowType !== 'song') continue;
-          const slot = classifyUsageSlot(item, { ...rec, bannerText: activeBanner });
+          const rawPacSlot = String(item.pac || '').trim().toUpperCase();
+          const pacMap = {
+            'UPBEAT': 'UPBEAT',
+            '宣告': '宣告',
+            'P1': 'P1', 'P': 'P1',
+            'P2': 'P2',
+            'A1': 'A1', 'A': 'A1',
+            'A2': 'A2',
+            'A3': 'A3',
+            'C1': 'C1', 'C': 'C1',
+            'C2': 'C2',
+            '奉獻': '奉獻',
+            '聖餐': '聖餐',
+            '回應': '回應',
+            '其他': '其他'
+          };
+          const slot = pacMap[rawPacSlot] || classifyUsageSlot(item, { ...rec, bannerText: activeBanner });
           const songLabel = [item.title || '', item.key ? `(${item.key})` : ''].join(' ').trim();
-          if (slot && songLabel) {
+          if (slot && Object.prototype.hasOwnProperty.call(rowObj, slot) && songLabel) {
             rowObj[slot].push(songLabel);
           } else if (songLabel) {
-            rowObj['P1'].push(songLabel);
+            rowObj['其他'].push(songLabel);
           }
         }
       }
@@ -1379,46 +1408,116 @@
       });
     }
 
-    // A4 width = 11906 dxa; with left=720 (0.5") & right=720 (0.5") margins -> printable width = 10466 dxa
-    // Column widths sum strictly to 10466 dxa so the table fits comfortably inside printable bounds on Word & iOS/Mac
-    const PRINT_COL_WIDTHS = [620, 2060, 860, 3626, 3300];
-    const PRINT_TABLE_WIDTH = PRINT_COL_WIDTHS.reduce((a, b) => a + b, 0);
+    // --- Professional Colorful Word (.docx) Template (matches v3_2 template) ---
+    // A4 width = 11906 dxa; margins = 737 dxa (left/right) -> printable width = 10432 dxa
+    // 6 columns: 次序(623), 類型(1077), 詩歌名稱(2324), 調子(737), 流程處理、樂器配搭(2438), 預期效果(3233) = 10432 dxa
+    const PRINT_COL_WIDTHS = [623, 1077, 2324, 737, 2438, 3233];
+    const PRINT_TABLE_WIDTH = 10432;
+    const WORD_FONT = '<w:rFonts w:ascii="Microsoft JhengHei" w:hAnsi="Microsoft JhengHei" w:eastAsia="Microsoft JhengHei" w:cs="Microsoft JhengHei"/>';
 
-    function makeCellXml(text, widthDxa, bold = false, gridSpan = 1) {
+    function makeRunXml(text, opts = {}) {
+      const sz = opts.sz || 20;
+      const color = opts.color || '1F2937';
+      const boldTag = opts.bold ? '<w:b/>' : '<w:b w:val="0"/>';
       const lines = String(text || '').split('\n');
-      const paras = lines.map(line => {
-        const rPr = bold
-          ? '<w:rPr><w:rFonts w:ascii="Microsoft JhengHei" w:hAnsi="Microsoft JhengHei" w:eastAsia="Microsoft JhengHei"/><w:b/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr>'
-          : '<w:rPr><w:rFonts w:ascii="Microsoft JhengHei" w:hAnsi="Microsoft JhengHei" w:eastAsia="Microsoft JhengHei"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr>';
-        return `<w:p><w:pPr><w:spacing w:before="36" w:after="36"/><w:wordWrap/></w:pPr><w:r>${rPr}<w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r></w:p>`;
+      const inner = lines.map((ln, idx) => {
+        const br = idx > 0 ? '<w:br/>' : '';
+        return `${br}<w:t xml:space="preserve">${escapeXml(ln)}</w:t>`;
       }).join('');
+      return `<w:r><w:rPr>${WORD_FONT}${boldTag}<w:i w:val="0"/><w:color w:val="${color}"/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr>${inner}</w:r>`;
+    }
 
+    function makeStyledCellXml(runsXml, widthDxa, opts = {}) {
+      const fill = opts.fill || 'FFFFFF';
+      const gridSpan = opts.gridSpan || 1;
+      const align = opts.align || 'left';
+      const padT = opts.padT ?? 95;
+      const padB = opts.padB ?? 95;
+      const padL = opts.padL ?? 75;
+      const padR = opts.padR ?? 75;
+      const lineSpacing = opts.line ? ` w:line="${opts.line}" w:lineRule="auto"` : '';
       const spanTag = gridSpan > 1 ? `<w:gridSpan w:val="${gridSpan}"/>` : '';
-      return `<w:tc><w:tcPr><w:tcW w:w="${widthDxa}" w:type="dxa"/>${spanTag}<w:tcMar><w:top w:w="40" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:left w:w="70" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tcMar><w:tcBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:left w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:right w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tcBorders></w:tcPr>${paras}</w:tc>`;
+      const leftBorderTag = opts.leftBorder
+        ? `<w:tcBorders><w:left w:val="single" w:sz="${opts.leftBorder.sz || 24}" w:space="0" w:color="${opts.leftBorder.color}"/></w:tcBorders>`
+        : '';
+
+      return `<w:tc><w:tcPr><w:tcW w:w="${widthDxa}" w:type="dxa"/>${spanTag}<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/><w:tcMar><w:top w:w="${padT}" w:type="dxa"/><w:bottom w:w="${padB}" w:type="dxa"/><w:left w:w="${padL}" w:type="dxa"/><w:right w:w="${padR}" w:type="dxa"/></w:tcMar>${leftBorderTag}<w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0"${lineSpacing}/><w:jc w:val="${align}"/></w:pPr>${runsXml}</w:p></w:tc>`;
+    }
+
+    function parseLyricLineForTemplate(line) {
+      const trimmed = String(line || '').trim();
+      if (!trimmed) return null;
+
+      // Remark / visual operator note line
+      if (/^(備註|視像員注意|親愛的視像員|請先與領詩|試聽鏈接|試聴鏈接|副歌C1|這歌)/.test(trimmed) || trimmed.includes('請與領詩溝通')) {
+        const noteText = trimmed.startsWith('備註') ? trimmed : `備註：${trimmed}`;
+        return { kind: 'note', text: noteText };
+      }
+
+      // Already bracketed tag like [I] or [Pre-C]
+      const bracketMatch = trimmed.match(/^\[([^\]]+)\]\s*(.*)$/);
+      if (bracketMatch) {
+        return { kind: 'lyric', tag: bracketMatch[1].trim(), text: bracketMatch[2].trim() };
+      }
+
+      // Leading section tag like "I  ...", "I-1 ...", "Pre-C ...", "C1 ...", "III x2 ...", "Ending ..."
+      const leadRegex = /^(Pre-?C(?:-\d+|\d+)?|P-?C(?:-\d+|\d+)?|PC-?\d+|Bridge(?:\s*[xX×]\s*\d+)?|Ending(?:\s*[AB])?|Outro|End(?:-\d+)?|Coda-?\d+|(?:III|II|IV|I)(?:-\d+|\d+)?(?:\s*[xX×]\s*\d+)?|C(?:-\d+[ab]?|\d+[ab]?|[a-z]-\d+)?(?:\s*[xX×]\s*\d+)?|B(?:-\d+)?)\s+(.+)$/;
+      const leadMatch = trimmed.match(leadRegex);
+      if (leadMatch) {
+        return { kind: 'lyric', tag: leadMatch[1].trim(), text: leadMatch[2].trim() };
+      }
+
+      // Trailing section tag like "... I-1" or "... Cx2" or "... Pre-C"
+      const trailRegex = /^(.+?)\s*(Pre-?C(?:-\d+|\d+)?|P-?C(?:-\d+|\d+)?|PC-?\d+|Bridge(?:\s*[xX×]\s*\d+)?|Ending(?:\s*[AB])?|Outro|End(?:-\d+)?|Coda-?\d+|(?:III|II|IV|I)(?:-\d+|\d+)?(?:\s*[xX×]\s*\d+)?|C(?:-\d+[ab]?|\d+[ab]?|[a-z]-\d+)?(?:\s*[xX×]\s*\d+)?)$/;
+      const trailMatch = trimmed.match(trailRegex);
+      if (trailMatch && trailMatch[1].trim().length >= 4) {
+        return { kind: 'lyric', tag: trailMatch[2].trim(), text: trailMatch[1].trim() };
+      }
+
+      return { kind: 'lyric', tag: '', text: trimmed };
     }
 
     function buildLyricsSectionXml(dateStr, serviceStr) {
       const songsInFlow = flowItems.filter(it => it.rowType === 'song');
       if (!songsInFlow.length) return '';
 
-      const pageBreakPara = `<w:p><w:r><w:br w:type="page"/></w:r></w:p>`;
-      const secHeadingPara = `<w:p><w:pPr><w:spacing w:before="40" w:after="140"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Microsoft JhengHei" w:hAnsi="Microsoft JhengHei" w:eastAsia="Microsoft JhengHei"/><w:b/><w:sz w:val="40"/><w:szCs w:val="40"/></w:rPr><w:t xml:space="preserve">${escapeXml(`${dateStr} ${serviceStr} — 詩歌歌詞`)}</w:t></w:r></w:p>`;
+      const pageBreakPara = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+
+      // Main Lyrics Banner Table (Navy #1E3A5F)
+      const secBannerTbl = `<w:tbl><w:tblPr><w:tblW w:w="${PRINT_TABLE_WIDTH}" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="1E3A5F"/><w:left w:val="single" w:sz="4" w:space="0" w:color="1E3A5F"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="1E3A5F"/><w:right w:val="single" w:sz="4" w:space="0" w:color="1E3A5F"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="1E3A5F"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="1E3A5F"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="${PRINT_TABLE_WIDTH}"/></w:tblGrid><w:tr>${makeStyledCellXml(makeRunXml(`${dateStr} ${serviceStr} — 詩歌歌詞`, { sz: 32, color: 'FFFFFF', bold: true }), PRINT_TABLE_WIDTH, { fill: '1E3A5F', align: 'center', padT: 120, padB: 120, padL: 180, padR: 180 })}</w:tr></w:tbl>`;
+
+      const spacerPara = '<w:p><w:pPr><w:spacing w:before="80" w:after="40"/></w:pPr></w:p>';
 
       const blocksXml = songsInFlow.map(item => {
         const orderLabel = item.pac ? `${item.order} (${item.pac})` : item.order;
         const titleClean = String(item.title || '').replace(/\n/g, ' ').trim();
-        const keyLabel = item.key ? ` [${item.key}]` : '';
-        const songHeading = `<w:p><w:pPr><w:spacing w:before="140" w:after="60"/><w:keepNext/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Microsoft JhengHei" w:hAnsi="Microsoft JhengHei" w:eastAsia="Microsoft JhengHei"/><w:b/><w:sz w:val="36"/><w:szCs w:val="36"/><w:color w:val="1D4ED8"/></w:rPr><w:t xml:space="preserve">${escapeXml(`${orderLabel ? orderLabel + '. ' : ''}${titleClean}${keyLabel}`)}</w:t></w:r></w:p>`;
+        const headingText = `${orderLabel ? orderLabel + '.  ' : ''}${titleClean}`;
+        const keyText = item.key ? `Key: ${item.key}` : 'Key: -';
+
+        // Song Card Header Table (Steel Blue #2E5B88 + Gold Key Badge #C88A2E)
+        const songHeaderTbl = `<w:tbl><w:tblPr><w:tblW w:w="${PRINT_TABLE_WIDTH}" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="2E5B88"/><w:left w:val="single" w:sz="4" w:space="0" w:color="2E5B88"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="2E5B88"/><w:right w:val="single" w:sz="4" w:space="0" w:color="2E5B88"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="2E5B88"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="2E5B88"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="9185"/><w:gridCol w:w="1247"/></w:tblGrid><w:tr>${makeStyledCellXml(makeRunXml(headingText, { sz: 25, color: 'FFFFFF', bold: true }), 9185, { fill: '2E5B88', align: 'left', padT: 60, padB: 60, padL: 140, padR: 100 })}${makeStyledCellXml(makeRunXml(keyText, { sz: 22, color: 'FFFFFF', bold: true }), 1247, { fill: 'C88A2E', align: 'center', padT: 60, padB: 60, padL: 80, padR: 80 })}</w:tr></w:tbl>`;
 
         const lyrText = (stripLeadingSongTitleFromLyrics(item.lyrics || lookupSongLyrics(item.songId, item.title), item.songId, item.title) || '（未有收錄歌詞）').trim();
-        const lyrLines = lyrText.split('\n').map(line =>
-          `<w:p><w:pPr><w:spacing w:before="20" w:after="20" w:line="276" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Microsoft JhengHei" w:hAnsi="Microsoft JhengHei" w:eastAsia="Microsoft JhengHei"/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr><w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r></w:p>`
-        ).join('');
+        const rawLines = lyrText.split('\n');
+        const bodyParts = [];
 
-        return songHeading + lyrLines;
+        for (const rawLine of rawLines) {
+          const parsed = parseLyricLineForTemplate(rawLine);
+          if (!parsed) continue;
+          if (parsed.kind === 'note') {
+            // Red-accent Note Box Table
+            bodyParts.push(`<w:tbl><w:tblPr><w:tblW w:w="10206" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="FCA5A5"/><w:left w:val="single" w:sz="4" w:space="0" w:color="FCA5A5"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="FCA5A5"/><w:right w:val="single" w:sz="4" w:space="0" w:color="FCA5A5"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="FCA5A5"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="FCA5A5"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="10206"/></w:tblGrid><w:tr>${makeStyledCellXml(makeRunXml(parsed.text, { sz: 20, color: 'B91C1C', bold: true }), 10206, { fill: 'FFF1F2', align: 'left', padT: 55, padB: 55, padL: 120, padR: 120, leftBorder: { sz: 18, color: 'DC2626' } })}</w:tr></w:tbl>`);
+          } else {
+            const tagRun = parsed.tag ? makeRunXml(`[${parsed.tag}]  `, { sz: 23, color: 'C88A2E', bold: true }) : '';
+            const txtRun = makeRunXml(parsed.text, { sz: 25, color: '1F2937', bold: false });
+            bodyParts.push(`<w:p><w:pPr><w:spacing w:before="80" w:after="40" w:line="300" w:lineRule="auto"/><w:ind w:left="170"/></w:pPr>${tagRun}${txtRun}</w:p>`);
+          }
+        }
+
+        return songHeaderTbl + bodyParts.join('') + spacerPara;
       }).join('');
 
-      return pageBreakPara + secHeadingPara + blocksXml;
+      return pageBreakPara + secBannerTbl + spacerPara + blocksXml;
     }
 
     function exportWordDoc() {
@@ -1431,24 +1530,84 @@
         const includeLyrics = document.getElementById('includeLyricsInDoc').checked;
 
         const w = PRINT_COL_WIDTHS;
-        const headers = ['次序', '詩歌名稱', '調子', '流程處理、樂器配搭', '預期效果'];
-        const headerCells = headers.map((h, i) => makeCellXml(h, w[i], true, 1)).join('');
+
+        // Top Navy + Gold Header Banner Table
+        const metaLine = `領詩員：${leaderStr}　|　TEL：${telStr}　|　Email：${emailStr}`;
+        const topBannerXml = `<w:tbl><w:tblPr><w:tblW w:w="${PRINT_TABLE_WIDTH}" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="1E3A5F"/><w:left w:val="single" w:sz="4" w:space="0" w:color="1E3A5F"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="1E3A5F"/><w:right w:val="single" w:sz="4" w:space="0" w:color="1E3A5F"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="1E3A5F"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="1E3A5F"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="${PRINT_TABLE_WIDTH}"/></w:tblGrid><w:tr>${makeStyledCellXml(makeRunXml(`${dateStr} ${serviceStr}`, { sz: 40, color: 'FFFFFF', bold: true }), PRINT_TABLE_WIDTH, { fill: '1E3A5F', align: 'center', padT: 160, padB: 120, padL: 200, padR: 200 })}</w:tr><w:tr>${makeStyledCellXml(makeRunXml(metaLine, { sz: 20, color: 'FFFFFF', bold: true }), PRINT_TABLE_WIDTH, { fill: 'C88A2E', align: 'center', padT: 70, padB: 70, padL: 160, padR: 160 })}</w:tr></w:tbl>`;
+
+        // Main 6-Column Flow Table Header
+        const headers = [
+          { text: '次序', align: 'center' },
+          { text: '類型', align: 'center' },
+          { text: '詩歌名稱', align: 'left' },
+          { text: '調子', align: 'center' },
+          { text: '流程處理、樂器配搭', align: 'left' },
+          { text: '預期效果', align: 'left' }
+        ];
+        const headerCells = headers.map((h, i) =>
+          makeStyledCellXml(makeRunXml(h.text, { sz: 20, color: 'FFFFFF', bold: true }), w[i], { fill: '2E5B88', align: h.align, padT: 100, padB: 100, padL: 75, padR: 75 })
+        ).join('');
         const headerRowXml = `<w:tr><w:tblHeader/>${headerCells}</w:tr>`;
+
+        // Track consecutive song rows for subtle alternating zebra stripe (#FFFFFF / #F0F4F8)
+        let consecutiveSongIdx = 0;
 
         const bodyRowsXml = flowItems.map(item => {
           if (item.rowType === 'song') {
-            const orderText = item.pac ? `${item.order}\n${item.pac}` : item.order;
-            const vals = [orderText, item.title, item.key, item.arrangement, item.effect];
-            return `<w:tr>${vals.map((v, i) => makeCellXml(v, w[i], false, 1)).join('')}</w:tr>`;
+            const bg = (consecutiveSongIdx % 2 === 1) ? 'F0F4F8' : 'FFFFFF';
+            consecutiveSongIdx++;
+            const c0 = makeStyledCellXml(makeRunXml(item.order || '', { sz: 20, color: '1E3A5F', bold: true }), w[0], { fill: bg, align: 'center' });
+            const c1 = makeStyledCellXml(makeRunXml(item.pac || '', { sz: 20, color: '1E3A5F', bold: true }), w[1], { fill: bg, align: 'center' });
+            const c2 = makeStyledCellXml(makeRunXml(item.title || '', { sz: 20, color: '1F2937', bold: true }), w[2], { fill: bg, align: 'left' });
+            const c3 = makeStyledCellXml(makeRunXml(item.key || '', { sz: 20, color: 'C88A2E', bold: true }), w[3], { fill: bg, align: 'center' });
+            const c4 = makeStyledCellXml(makeRunXml(item.arrangement || '', { sz: 20, color: '1F2937', bold: false }), w[4], { fill: bg, align: 'left' });
+            const c5 = makeStyledCellXml(makeRunXml(item.effect || '', { sz: 20, color: '1F2937', bold: false }), w[5], { fill: bg, align: 'left' });
+            return `<w:tr>${c0}${c1}${c2}${c3}${c4}${c5}</w:tr>`;
           } else if (item.rowType === 'ppt') {
-            const c0 = makeCellXml('', w[0], false, 1);
-            const c1 = makeCellXml(item.text, w[1] + w[2] + w[3], true, 3);
-            const c2 = makeCellXml(`➤ ${item.pptNote}`, w[4], false, 1);
-            return `<w:tr>${c0}${c1}${c2}</w:tr>`;
+            consecutiveSongIdx = 0;
+            const leftW = w[0] + w[1] + w[2];
+            const rightW = w[3] + w[4] + w[5];
+            const rawPpt = String(item.pptNote || '').trim();
+            const pptLabel = rawPpt.startsWith('➤') ? rawPpt : `➤ ${rawPpt}`;
+            const cLeft = makeStyledCellXml(makeRunXml(item.text || '', { sz: 20, color: '1E3A5F', bold: true }), leftW, { fill: 'E0ECF8', gridSpan: 3, align: 'left', padT: 80, padB: 80, padL: 110, padR: 110 });
+            const cRight = makeStyledCellXml(makeRunXml(pptLabel, { sz: 19, color: 'B91C1C', bold: true }), rightW, { fill: 'FFF1F2', gridSpan: 3, align: 'left', padT: 80, padB: 80, padL: 110, padR: 110, leftBorder: { sz: 18, color: 'DC2626' } });
+            return `<w:tr>${cLeft}${cRight}</w:tr>`;
           } else {
-            const c0 = makeCellXml('', w[0], false, 1);
-            const c1 = makeCellXml(item.text, w[1] + w[2] + w[3] + w[4], String(item.text || '').length > 40, 4);
-            return `<w:tr>${c0}${c1}</w:tr>`;
+            consecutiveSongIdx = 0;
+            const txt = String(item.text || '').trim();
+            const isShortReport = item.bannerType === 'report' || (txt.length <= 16 && !txt.includes('\n') && item.bannerType !== 'declare');
+            if (isShortReport) {
+              const cell = makeStyledCellXml(makeRunXml(txt, { sz: 19, color: '1E3A5F', bold: true }), PRINT_TABLE_WIDTH, { fill: 'E0ECF8', gridSpan: 6, align: 'center', padT: 90, padB: 90, padL: 140, padR: 140, line: 300 });
+              return `<w:tr>${cell}</w:tr>`;
+            }
+
+            // Gold-accented Declaration or Long Prayer Banner (#FDF6E7 + left gold bar #C88A2E)
+            const isLongPrayer = txt.length > 90 || txt.includes('奉獻禱告') || txt.includes('禱告');
+            const lines = txt.split('\n').filter((l, i, arr) => l.trim() !== '' || (i > 0 && i < arr.length - 1 && arr[i - 1].trim() !== ''));
+            const nonEmptyLines = txt.split('\n').map(l => l.trim()).filter(Boolean);
+            const runs = nonEmptyLines.map((ln, idx) => {
+              const prefix = idx > 0 ? '\n' : '';
+              if (/PPT|視像|視象/.test(ln)) {
+                return makeRunXml(prefix + ln, { sz: 19, color: 'B91C1C', bold: true });
+              }
+              if (isLongPrayer) {
+                return makeRunXml(prefix + ln, { sz: 19, color: '1F2937', bold: false });
+              }
+              return makeRunXml(prefix + ln, { sz: 19, color: '1E3A5F', bold: true });
+            }).join('');
+
+            const cell = makeStyledCellXml(runs || makeRunXml('', { sz: 19 }), PRINT_TABLE_WIDTH, {
+              fill: 'FDF6E7',
+              gridSpan: 6,
+              align: isLongPrayer ? 'left' : 'center',
+              padT: 90,
+              padB: 90,
+              padL: 140,
+              padR: 140,
+              line: 300,
+              leftBorder: { sz: 24, color: 'C88A2E' }
+            });
+            return `<w:tr>${cell}</w:tr>`;
           }
         }).join('');
 
@@ -1457,30 +1616,21 @@
         const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:body>
-    <w:p>
-      <w:pPr><w:spacing w:after="80"/></w:pPr>
-      <w:r>
-        <w:rPr><w:rFonts w:ascii="Microsoft JhengHei" w:hAnsi="Microsoft JhengHei" w:eastAsia="Microsoft JhengHei"/><w:b/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr>
-        <w:t xml:space="preserve">${escapeXml(`${dateStr} ${serviceStr}`)}</w:t>
-      </w:r>
-    </w:p>
-    <w:p>
-      <w:pPr><w:spacing w:after="160"/></w:pPr>
-      <w:r>
-        <w:rPr><w:rFonts w:ascii="Microsoft JhengHei" w:hAnsi="Microsoft JhengHei" w:eastAsia="Microsoft JhengHei"/><w:sz w:val="21"/><w:szCs w:val="21"/></w:rPr>
-        <w:t xml:space="preserve">${escapeXml(`領詩員：${leaderStr}  TEL:${telStr}   Email: ${emailStr}`)}</w:t>
-      </w:r>
-    </w:p>
+    ${topBannerXml}
+    <w:p><w:pPr><w:spacing w:before="120" w:after="80"/></w:pPr></w:p>
     <w:tbl>
       <w:tblPr>
         <w:tblW w:w="${PRINT_TABLE_WIDTH}" w:type="dxa"/>
+        <w:jc w:val="center"/>
         <w:tblLayout w:type="fixed"/>
-        <w:tblCellMar>
-          <w:top w:w="40" w:type="dxa"/>
-          <w:bottom w:w="40" w:type="dxa"/>
-          <w:left w:w="70" w:type="dxa"/>
-          <w:right w:w="70" w:type="dxa"/>
-        </w:tblCellMar>
+        <w:tblBorders>
+          <w:top w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>
+          <w:left w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>
+          <w:bottom w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>
+          <w:right w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>
+          <w:insideH w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>
+          <w:insideV w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>
+        </w:tblBorders>
       </w:tblPr>
       <w:tblGrid>
         <w:gridCol w:w="${w[0]}"/>
@@ -1488,6 +1638,7 @@
         <w:gridCol w:w="${w[2]}"/>
         <w:gridCol w:w="${w[3]}"/>
         <w:gridCol w:w="${w[4]}"/>
+        <w:gridCol w:w="${w[5]}"/>
       </w:tblGrid>
       ${headerRowXml}
       ${bodyRowsXml}
@@ -1495,7 +1646,7 @@
     ${lyricsSectionXml}
     <w:sectPr>
       <w:pgSz w:w="11906" w:h="16838"/>
-      <w:pgMar w:top="540" w:right="720" w:bottom="420" w:left="720" w:header="708" w:footer="708" w:gutter="0"/>
+      <w:pgMar w:top="737" w:right="737" w:bottom="737" w:left="737" w:header="720" w:footer="720" w:gutter="0"/>
     </w:sectPr>
   </w:body>
 </w:document>`;
@@ -1519,7 +1670,7 @@
         ]);
 
         const cleanDate = dateStr.replace(/[\/]/g, '');
-        const fileName = `${cleanDate || 'worship'}${serviceStr || '敬拜流程'}.docx`;
+        const fileName = `${cleanDate || 'worship'}${serviceStr || '敬拜流程'}_專業彩色版.docx`;
 
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -1530,7 +1681,7 @@
         document.body.removeChild(a);
         setTimeout(() => URL.revokeObjectURL(url), 1500);
 
-        showToast(`已生成並下載：${fileName}（已修正表格可列印寬度）`);
+        showToast(`已生成專業彩色版 Word：${fileName}`);
       } catch (err) {
         console.error(err);
         alert('生成 Word 時發生錯誤：' + err.message);
@@ -1710,7 +1861,25 @@
               <div class="song-top">
                 <div class="song-inputs">
                   <input type="text" class="f-order" data-idx="${idx}" value="${escapeHtml(item.order)}" placeholder="次序" style="width:52px;text-align:center;font-weight:700;" />
-                  <input type="text" class="f-pac" data-idx="${idx}" value="${escapeHtml(item.pac)}" placeholder="P1/A/C" style="width:72px;text-align:center;color:#1d4ed8;font-weight:700;" />
+                  <select class="f-pac" data-idx="${idx}" style="width:92px;color:#1d4ed8;font-weight:700;">
+                    <option value="" ${!item.pac ? 'selected' : ''}>類型</option>
+                    <option value="UPBEAT" ${item.pac === 'UPBEAT' ? 'selected' : ''}>UPBEAT</option>
+                    <option value="宣告" ${item.pac === '宣告' ? 'selected' : ''}>宣告</option>
+                    <option value="P" ${item.pac === 'P' ? 'selected' : ''}>P</option>
+                    <option value="P1" ${item.pac === 'P1' ? 'selected' : ''}>P1</option>
+                    <option value="P2" ${item.pac === 'P2' ? 'selected' : ''}>P2</option>
+                    <option value="A" ${item.pac === 'A' ? 'selected' : ''}>A</option>
+                    <option value="A1" ${item.pac === 'A1' ? 'selected' : ''}>A1</option>
+                    <option value="A2" ${item.pac === 'A2' ? 'selected' : ''}>A2</option>
+                    <option value="A3" ${item.pac === 'A3' ? 'selected' : ''}>A3</option>
+                    <option value="C" ${item.pac === 'C' ? 'selected' : ''}>C</option>
+                    <option value="C1" ${item.pac === 'C1' ? 'selected' : ''}>C1</option>
+                    <option value="C2" ${item.pac === 'C2' ? 'selected' : ''}>C2</option>
+                    <option value="奉獻" ${item.pac === '奉獻' ? 'selected' : ''}>奉獻</option>
+                    <option value="聖餐" ${item.pac === '聖餐' ? 'selected' : ''}>聖餐</option>
+                    <option value="回應" ${item.pac === '回應' ? 'selected' : ''}>回應</option>
+                    <option value="其他" ${item.pac === '其他' ? 'selected' : ''}>其他</option>
+                  </select>
                   <input type="text" class="f-title" data-idx="${idx}" value="${escapeHtml(item.title)}" placeholder="詩歌編號及名稱" style="flex:1;min-width:140px;font-weight:700;" />
                   <input type="text" class="f-key" data-idx="${idx}" value="${escapeHtml(item.key)}" placeholder="調子" style="width:58px;text-align:center;font-weight:700;" />
                 </div>
@@ -1764,7 +1933,7 @@
       }));
 
       container.querySelectorAll('.f-order').forEach(el => el.addEventListener('input', () => { flowItems[el.dataset.idx].order = el.value; saveDraftToLocal(); }));
-      container.querySelectorAll('.f-pac').forEach(el => el.addEventListener('input', () => { flowItems[el.dataset.idx].pac = el.value; saveDraftToLocal(); }));
+      container.querySelectorAll('.f-pac').forEach(el => { const sync = () => { flowItems[el.dataset.idx].pac = el.value; saveDraftToLocal(); }; el.addEventListener('change', sync); el.addEventListener('input', sync); });
       container.querySelectorAll('.f-title').forEach(el => el.addEventListener('input', () => {
         const idx = Number(el.dataset.idx);
         flowItems[idx].title = el.value;
@@ -1808,7 +1977,7 @@
       document.getElementById('metaTel').value = '90304057';
       document.getElementById('metaEmail').value = 'teresa7b@gmail.com';
       flowItems = [
-        makeSongItem('623', '1', '', '623 讚美全能主', 'Bb', '', '全場凝聚熱烈敬拜氣氛'),
+        makeSongItem('623', '1', 'UPBEAT', '623 讚美全能主', 'Bb', '', '全場凝聚熱烈敬拜氣氛'),
         { rowType: 'banner', text: '報告' },
         { rowType: 'banner', text: '耶穌，祢信實不變，是我信心的源頭；\n我不靠自己，只信靠祢永不落空的應許！\n\n(請視像預備PPT)' },
         makeSongItem('644', '2', 'P1', '644 祢掌管到萬世', 'F', '正歌入', '帶節奏感，動感，盡最大的力將榮耀歸主'),
@@ -1817,9 +1986,9 @@
         makeSongItem('751', '4', 'A', '751 一生的恩惠', 'A', '', '放下自己，降服大能主的帶領'),
         { rowType: 'ppt', text: 'Openworship', pptNote: '視象在這個位加PPT:' },
         makeSongItem('649', '5', 'C', '649 我要一生一世住在祢聖殿', 'A', '', '回應，宣告一生順服神的呼召與帶領'),
-        { rowType: 'banner', text: '讓我地一齊經歷敬拜最高峰的時間，向神擺上我們的奉獻，為的是回應神對我們的愛，並且表明我們一生跟隨主的心意，請大家稍作預備。未信的朋友亦歡迎你們一起參與，一同分享神為我們豐富的預備。\n神啊，求你悅納我地所獻上的，在你的聖工上化為大用，使你的福音在地上更加興旺，禱告係奉主你得勝的名字祈求..AMEN' },
-        makeSongItem('764', '6', '', '奉獻\n764 我的日子如何', 'C', '', ''),
-        makeSongItem('617', '7', '', '回應: \n617 信心的等待', 'F', '', '')
+        { rowType: 'banner', text: '奉獻禱告與過場：\n讓我地一齊經歷敬拜最高峰的時間，向神擺上我們的奉獻，為的是回應神對我們的愛，並且表明我們一生跟隨主的心意，請大家稍作預備。未信的朋友亦歡迎你們一起參與，一同分享神為我們豐富的預備。\n神啊，求你悅納我地所獻上的，在你的聖工上化為大用，使你的福音在地上更加興旺，禱告係奉主你得勝的名字祈求..AMEN' },
+        makeSongItem('764', '6', '奉獻', '764 我的日子如何', 'C', '', ''),
+        makeSongItem('617', '7', '回應', '617 信心的等待', 'F', '', '')
       ];
       renderFlow();
       if (notify) showToast('已載入 2026/12/20 範本（已自動帶入歌詞）');
