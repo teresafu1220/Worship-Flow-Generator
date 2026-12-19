@@ -702,6 +702,17 @@
           .filter(x => x.rowType === 'song')
           .map(x => `${x.title.replace(/\n/g, ' ')} (${x.key || '-'})`)
           .join(' · ');
+        const declareTexts = (rec.flowItems || [])
+          .filter(x => {
+            if (x.rowType !== 'banner') return false;
+            const t = String(x.text || '').trim();
+            return x.bannerType === 'declare' || (!x.bannerType && t && t !== '報告' && !t.includes('奉獻') && (t.includes('宣告') || t.includes('PPT') || t.includes('視像')));
+          })
+          .map(x => String(x.text || '').replace(/\n+/g, ' ').trim())
+          .filter(Boolean);
+        const declareHtml = declareTexts.length
+          ? `<div style="font-size:12px;color:#92400e;background:#fef3c7;border-radius:6px;padding:4px 8px;margin-top:5px;"><strong>宣告：</strong>${escapeHtml(declareTexts.join(' / '))}</div>`
+          : '';
 
         return `
           <div class="hist-item">
@@ -711,6 +722,7 @@
                 <span style="font-weight:400;font-size:12px;color:#64748b;margin-left:6px;">領詩：${escapeHtml(rec.leader || '-')}</span>
               </div>
               <div class="hist-songs">${escapeHtml(songsSummary || '（無詩歌項目）')}</div>
+              ${declareHtml}
             </div>
             <div style="display:flex;gap:6px;shrink:0;">
               <button type="button" class="btn-sm btn-primary load-hist-btn" data-idx="${idx}">載入編輯</button>
@@ -1001,8 +1013,10 @@
           if (item.rowType === 'banner') {
             const bText = String(item.text || '').trim();
             activeBanner = bText;
-            if ((item.bannerType === 'declare' || bText.includes('宣告')) && bText) {
-              rowObj['宣告'].push(bText);
+            const isDeclare = item.bannerType === 'declare' ||
+              (!item.bannerType && bText && bText !== '報告' && !bText.includes('奉獻') && (bText.includes('宣告') || bText.includes('PPT') || bText.includes('視像')));
+            if (isDeclare && bText) {
+              rowObj['宣告'].push(bText.replace(/\n+/g, ' '));
             }
             continue;
           }
@@ -1908,10 +1922,16 @@
             </div>
           `;
         } else {
+          const bType = item.bannerType || (String(item.text || '').trim() === '報告' ? 'report' : (String(item.text || '').includes('奉獻') ? 'other' : 'declare'));
           return `
             <div class="flow-item banner-item">
               <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
-                <textarea rows="2" class="f-text" data-idx="${idx}" style="flex:1;" placeholder="橫幅內容（如：報告、經文禱告、奉獻禱告文）">${escapeHtml(item.text)}</textarea>
+                <select class="f-btype" data-idx="${idx}" style="width:98px;font-weight:700;color:#065f46;font-size:12px;padding:6px;">
+                  <option value="declare" ${bType === 'declare' ? 'selected' : ''}>宣告橫幅</option>
+                  <option value="report" ${bType === 'report' ? 'selected' : ''}>報告橫幅</option>
+                  <option value="other" ${bType === 'other' ? 'selected' : ''}>其他橫幅</option>
+                </select>
+                <textarea rows="2" class="f-text" data-idx="${idx}" style="flex:1;" placeholder="橫幅內容（如：報告、宣告、奉獻禱告文）">${escapeHtml(item.text)}</textarea>
                 ${moveButtons}
               </div>
             </div>
@@ -1953,6 +1973,7 @@
       container.querySelectorAll('.f-eff').forEach(el => el.addEventListener('input', () => { flowItems[el.dataset.idx].effect = el.value; saveDraftToLocal(); }));
       container.querySelectorAll('.f-lyr').forEach(el => el.addEventListener('input', () => { flowItems[el.dataset.idx].lyrics = el.value; saveDraftToLocal(); }));
       container.querySelectorAll('.f-text').forEach(el => el.addEventListener('input', () => { flowItems[el.dataset.idx].text = el.value; saveDraftToLocal(); }));
+      container.querySelectorAll('.f-btype').forEach(el => el.addEventListener('change', () => { flowItems[el.dataset.idx].bannerType = el.value; saveDraftToLocal(); }));
       container.querySelectorAll('.f-ppt').forEach(el => el.addEventListener('input', () => { flowItems[el.dataset.idx].pptNote = el.value; saveDraftToLocal(); }));
     }
 
@@ -1978,8 +1999,8 @@
       document.getElementById('metaEmail').value = 'teresa7b@gmail.com';
       flowItems = [
         makeSongItem('623', '1', 'UPBEAT', '623 讚美全能主', 'Bb', '', '全場凝聚熱烈敬拜氣氛'),
-        { rowType: 'banner', text: '報告' },
-        { rowType: 'banner', text: '耶穌，祢信實不變，是我信心的源頭；\n我不靠自己，只信靠祢永不落空的應許！\n\n(請視像預備PPT)' },
+        { rowType: 'banner', bannerType: 'report', text: '報告' },
+        { rowType: 'banner', bannerType: 'declare', text: '耶穌，祢信實不變，是我信心的源頭；\n我不靠自己，只信靠祢永不落空的應許！\n\n(請視像預備PPT)' },
         makeSongItem('644', '2', 'P1', '644 祢掌管到萬世', 'F', '正歌入', '帶節奏感，動感，盡最大的力將榮耀歸主'),
         { rowType: 'ppt', text: '爆破讚美', pptNote: '視象在這個位加PPT:' },
         makeSongItem('748', '3', 'A', '748 一千次頌讚', 'F', '', '從心底將榮耀和頌讚歸主'),
